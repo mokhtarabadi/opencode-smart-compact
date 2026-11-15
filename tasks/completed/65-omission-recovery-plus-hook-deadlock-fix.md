@@ -4,6 +4,7 @@
 **Source:** manager
 **Type:** feature
 **Status:** closed
+**Finished:** 2026-11-15T08:31:08Z
 **Submitted:** 2026-11-15T08:24:44Z
 **Supersedes:** [63, 64]
 **Meta:** true
@@ -301,82 +302,5 @@ No edit to `src/index.ts`: the invariant already held, so any touch would be chu
 ## Factual Git Diff
 
 <!-- BEGIN_GIT_DIFF -->
-```diff
-diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 64fd655d..ce3f0e38 100644
---- a/CHANGELOG.md
-+++ b/CHANGELOG.md
-@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
- ### Fixed
- 
- - Skill output no longer discarded by default: `discardTools` drops the `skill` entry (only `todowrite` remains), `protectedTools` now defaults to `["question", "skill"]`, and a user `null` value can now remove a default discard key. Closes the empty `Load Skill` failure where every skill load returned the placeholder notice.
-+- Prevent `runPrune` from calling `ctx.session.synthetic` inside the `session.hook("context")` pipeline: the emergency over-budget path now logs via `console.warn` only, avoiding an OpenCode server deadlock and OpenChamber watchdog restart. Safe `notify` uses remain in the compact and stats command handlers. Adds `tests/context-hook-no-synthetic.test.ts` as a regression guard.
- 
- ### Changed
- 
-diff --git a/src/DECISIONS.md b/src/DECISIONS.md
-index 39f4424a..7480e0b0 100644
---- a/src/DECISIONS.md
-+++ b/src/DECISIONS.md
-@@ -89,3 +89,7 @@ Two gaps in the advisory lane. First, the reminder reported how much pressure th
- ## D21 Only a completed tool result may be pruned (2026-11-12)
- 
- `D5` recorded "pending/errored never pruned" as a rule, but nothing in the prune pass enforced it: a part carrying `result.type === "error"` was a candidate like any other, so a failure message could be replaced by an omission notice — hiding the very text the agent needs to diagnose the failure — and a call still in flight had no finished payload to replace at all. The prune pass now reads the outcome of every tool-result part (`toolResultStatus`, from `result.type` or the host's `state.status` when present) and only ever touches a completed result; pending and errored parts are left exactly as the provider wrote them. The check is fail-safe in the sense that matters here: an unknown shape is treated as completed (so the normal prune behaviour is unchanged) rather than as protected. See `src/prune.ts:toolResultStatus`, `src/prune.ts:pruneToolResults`.
-+
-+## D22 The context hook never re-enters the session (2026-11-15)
-+
-+`runPrune` executes synchronously inside the `session.hook("context")` pipeline, so awaiting `ctx.session.synthetic` there blocks the active session worker: the event loop stalls, health checks fail, and the host restarts the server. The emergency over-budget path therefore logs via `console.warn` only and carries a no-reentry comment, and the only `notify` uses left are the compact and stats command handlers, which run outside the context pipeline. Pinned by `tests/context-hook-no-synthetic.test.ts`, which matches invocation shapes (`synthetic(`, `notify(`) so the comment itself never trips the guard. See `src/index.ts:runPrune`, `src/index.ts:notify`.
-diff --git a/src/README.md b/src/README.md
-index fb784319..c3b8da6a 100644
---- a/src/README.md
-+++ b/src/README.md
-@@ -26,6 +26,7 @@ Entry `index.ts` wires OpenCode V2 plugin: `session.hook("context")` transform,
- - Pending and errored tool calls are never pruned: `toolResultStatus` reads the outcome from the part (`result.type`, or `state.status` when the host attaches it) and the prune pass only ever touches a completed result.
- - Every pruning notice names the recovery path — the `read_omitted_content` tool, the `contentId` argument, and the exact Content ID — and states that the original is recoverable, not lost. The fail-closed twin (`missingOmissionNotice`) names the same id and says the original is gone, so the two notices cannot be confused.
- - Awareness is advisory: it reminds, it never compacts, never aborts a step, never mutates history. Auto-trim is the one automatic action and is lossless; it is armed at `autoTrimRatio 0.55` by default with the existing one-trim-per-period latch. The reminder names the reclaim action next to the pressure ratio, and the emergency level re-fires on every request while the pressure holds, with the hysteresis unchanged.
-+- The context hook never re-enters the session: `runPrune` logs its emergency over-budget warning via `console.warn` only and never calls `notify` / `ctx.session.synthetic`; the only `notify` uses are the compact and stats command handlers outside the context pipeline.
- - Session state never holds full tool-output originals: they live in the bounded file store under the plugin data dir, and every retrieval is capped at 20000 characters.
- - Thresholds that depend on the window resolve through one `resolveAwarenessWindow` call per request, so the emergency budget and the awareness ratio cannot use different denominators.
- - `awareness.contextWindowTokens` caps a larger registry window (`min(registry, configured)`) instead of being a registry-miss-only fallback, and `warnAtTokens` / `emergencyAtTokens` add absolute lines because a ratio is unreachable on a very large window. The fired level is the stronger of the two signals.
-diff --git a/tests/context-hook-no-synthetic.test.ts b/tests/context-hook-no-synthetic.test.ts
-new file mode 100644
-index 00000000..070990d2
---- /dev/null
-+++ b/tests/context-hook-no-synthetic.test.ts
-@@ -0,0 +1,34 @@
-+import { test } from "node:test";
-+import assert from "node:assert/strict";
-+import fs from "node:fs";
-+import path from "node:path";
-+/**
-+ * Regression guard for META 65 source 64.
-+ * runPrune executes on the session.hook context pipeline.
-+ * Re-entering ctx.session.synthetic there blocks the session worker.
-+ * Emergency path must log via console.warn only.
-+ * Safe notify uses remain only in command handlers.
-+ */
-+test("runPrune never calls session.synthetic or notify", () => {
-+  const file = path.join(process.cwd(), "src", "index.ts");
-+  const src = fs.readFileSync(file, "utf8");
-+  const start = src.indexOf("async function runPrune");
-+  assert.notEqual(start, -1, "runPrune function must exist in src/index.ts");
-+  const after = src.slice(start);
-+  // Next top-level function after runPrune is measureVisibleCost.
-+  const endMarker = after.indexOf("\nfunction measureVisibleCost");
-+  assert.notEqual(endMarker, -1, "measureVisibleCost boundary must exist");
-+  const body = after.slice(0, endMarker);
-+  assert.ok(body.includes("console.warn"), "emergency path must log via console.warn");
-+  assert.ok(body.includes("Never call notify"), "emergency path must carry no-reentry comment");
-+  // Match invocation shapes with paren so the no-reentry comment itself never trips the guard.
-+  assert.equal(body.includes("session.synthetic("), false, "runPrune body must not invoke session.synthetic");
-+  assert.equal(body.includes("notify("), false, "runPrune body must not call notify");
-+});
-+test("safe notify uses remain in command handlers only", () => {
-+  const file = path.join(process.cwd(), "src", "index.ts");
-+  const src = fs.readFileSync(file, "utf8");
-+  // notify definition plus two command handler uses are the only allowed occurrences.
-+  const notifyUses = src.match(/await notify\(/g) ?? [];
-+  assert.equal(notifyUses.length, 2, "exactly two safe await notify uses expected in command handlers");
-+});
-```
+**Factual Git Diff:** Stored in Commit Hash: `c116cb9429bf3246ddb09430d083515368da851c`
 <!-- END_GIT_DIFF -->
