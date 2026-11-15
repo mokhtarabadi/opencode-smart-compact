@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - Skill output no longer discarded by default: `discardTools` drops the `skill` entry (only `todowrite` remains), `protectedTools` now defaults to `["question", "skill"]`, and a user `null` value can now remove a default discard key. Closes the empty `Load Skill` failure where every skill load returned the placeholder notice.
+- Prevent `runPrune` from calling `ctx.session.synthetic` inside the `session.hook("context")` pipeline: the emergency over-budget path now logs via `console.warn` only, avoiding an OpenCode server deadlock and OpenChamber watchdog restart. Safe `notify` uses remain in the compact and stats command handlers. Adds `tests/context-hook-no-synthetic.test.ts` as a regression guard.
 
 ### Changed
 
