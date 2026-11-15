@@ -1,9 +1,11 @@
 # Task 64: Prevent context hook synthetic deadlock and database query freeze
 
-**File:** `tasks/in-progress/64-prevent-context-hook-synthetic-deadlock.md`
+**File:** `tasks/archive/64-prevent-context-hook-synthetic-deadlock.md`
 **Source:** manager
 **Type:** bug
-**Status:** in-progress
+**Status:** superseded
+**Superseded-By:** `65-omission-recovery-plus-hook-deadlock-fix`
+**Superseded-At:** `2026-11-15 09:15 UTC`
 
 ## Goal
 
@@ -52,6 +54,8 @@ Diagnostic investigation proved:
 - **Rollback plan:** Revert changes to `src/index.ts` if needed. However, awareness warnings (`runAwareness`) already provide system-level context alerts safely without calling `session.synthetic()`, so removing it from `runPrune` is strictly safer.
 
 ---
+
+> **Superseded:** This task was bundled into META task `65-omission-recovery-plus-hook-deadlock-fix` and archived on 2026-11-15 09:15 UTC. See `tasks/backlog/65-omission-recovery-plus-hook-deadlock-fix.md` (or its Kanban successor) for the unified execution. History preserved via `git log --follow -- tasks/archive/64-prevent-context-hook-synthetic-deadlock.md`.
 
 ## Execution Log & Reasoning
 

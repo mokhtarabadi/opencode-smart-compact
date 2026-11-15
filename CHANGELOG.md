@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
 ## [0.3.0] - 2026-11-10
 
 ### Fixed
@@ -28,7 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `awareness.warnAtTokens` and `awareness.emergencyAtTokens`: absolute thresholds in measured tokens (`0` = disabled, the shipped default) for windows where a percentage is unreachable. The fired level is the stronger of the ratio level and the token level; both halves are separate pure functions (`getAwarenessLevel`, `getAwarenessTokenLevel`) combined by `getEffectiveAwarenessLevel`, `isBelowAwarenessRearmLine` keeps hysteresis honest by requiring every armed signal to clear its own line, and the reminder states when an absolute line is the reason so a low percentage is never unexplained. Validation accepts finite non-negative numbers and rejects an inverted pair (emergency below warn) with a warning, falling both back to the defaults. Task 62.
 - `awarenessWindowRegistry` / `awarenessWindowCapped` persisted in session state (whitelisted in `loadState`, so they survive a reload) to back the stats suffix. Task 62.
 
-## [Unreleased]
+## [0.4.0] - 2026-11-15
 
 ### Fixed
 

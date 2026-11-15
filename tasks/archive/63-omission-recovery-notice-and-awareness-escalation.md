@@ -1,9 +1,11 @@
 # Task 63: Omission recovery notice and awareness escalation hardening
 
-**File:** `tasks/in-progress/63-omission-recovery-notice-and-awareness-escalation.md`
+**File:** `tasks/archive/63-omission-recovery-notice-and-awareness-escalation.md`
 **Source:** manager
 **Type:** improvement
-**Status:** open
+**Status:** superseded
+**Superseded-By:** `65-omission-recovery-plus-hook-deadlock-fix`
+**Superseded-At:** `2026-11-15 09:15 UTC`
 **Finished:** 2026-11-12T15:23:16Z
 
 ## Goal
@@ -90,6 +92,8 @@ The task is NOT done unless ALL of the following are true:
 - **Rollback plan:** The notice text and the awareness text are single formatter functions, so the previous wording is a one-line revert. The emergency escalation keeps the existing hysteresis latch, so turning it back off is one boolean. No on-disk format changes, so no data migration is involved.
 
 ---
+
+> **Superseded:** This task was bundled into META task `65-omission-recovery-plus-hook-deadlock-fix` and archived on 2026-11-15 09:15 UTC. See `tasks/backlog/65-omission-recovery-plus-hook-deadlock-fix.md` (or its Kanban successor) for the unified execution. History preserved via `git log --follow -- tasks/archive/63-omission-recovery-notice-and-awareness-escalation.md`.
 
 ## Execution Log & Reasoning
 
