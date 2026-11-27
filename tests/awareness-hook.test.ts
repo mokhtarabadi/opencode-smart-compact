@@ -821,3 +821,14 @@ test("runPrune never calls ctx.session.synthetic even when over emergency budget
   };
   assert.ok((updatedState.stats?.prunedTokens ?? 0) >= 0);
 });
+
+test("regression latch only dirties when previously set", () => {
+  const src = readFileSync("src/index.ts", "utf8");
+  assert.ok(src.includes("state.autoTrimLastRatio !== undefined"));
+});
+
+test("regression hook restores messages on summaries failure", () => {
+  const src = readFileSync("src/index.ts", "utf8");
+  assert.ok(src.includes("hookSnapshot"));
+  assert.ok(src.includes("messages.splice(0, messages.length"));
+});

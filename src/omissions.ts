@@ -80,6 +80,9 @@ export function sessionOmissionDir(sessionID: string): string {
 /** Absolute path a Content ID's original occupies for one session. */
 export function omissionFilePath(sessionID: string, id: string): string {
   const safeId = id.replace(/[^A-Za-z0-9._-]/g, "_");
+  if (safeId === "") {
+    throw new Error(`omission id sanitizes to empty: ${JSON.stringify(id)}`);
+  }
   return join(sessionOmissionDir(sessionID), `${safeId}.txt`);
 }
 
@@ -131,11 +134,12 @@ export function enforceOmissionStoreCap(
   const maxBytes = Number.isFinite(limits.maxBytes)
     ? Math.max(0, Math.floor(limits.maxBytes))
     : 0;
-  const files = listStoreFiles(dir).sort((a, b) =>
-    a.mtimeMs === b.mtimeMs
-      ? a.name.localeCompare(b.name)
-      : a.mtimeMs - b.mtimeMs,
-  );
+  const files = listStoreFiles(dir).sort((a, b) => {
+    if (a.mtimeMs !== b.mtimeMs) return a.mtimeMs - b.mtimeMs;
+    if (a.name !== b.name) return a.name < b.name ? -1 : 1;
+    if (a.path === b.path) return 0;
+    return a.path < b.path ? -1 : 1;
+  });
   let totalBytes = files.reduce((sum, file) => sum + file.size, 0);
   let count = files.length;
   for (let index = 0; index < files.length; index += 1) {

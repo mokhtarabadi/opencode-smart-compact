@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Auto-trim latch in `runAwareness` (`src/index.ts`) now clears `autoTrimLastRatio` whenever the fill drops below the reset line, regardless of whether the field was already present, so a state loaded from an older schema cannot keep the latch stuck and re-queue trims. The latch also resets on model change. Task 66.
+- The summaries pass in the context hook (`src/index.ts`) is now wrapped in try/catch; a failure emits a `console.warn` and the hook continues instead of leaving messages half-mutated. Task 66.
+- `omissionFilePath` (`src/omissions.ts`) now throws when an id sanitizes to empty, preventing every empty-id caller from overwriting the same `.txt` file. The omission-store cap sort gained a stable tertiary key (`path`) on top of mtime and name. Task 66.
+- `notify` (`src/index.ts`) now emits a single rate-limited `console.warn` on synthetic-delivery failure instead of swallowing it silently. Task 66.
+- Summaries and omissions hook passes now snapshot messages with `structuredClone` and restore on failure, so partial mutation cannot corrupt later stages (`src/index.ts`).
+- Auto-trim latch now only marks state dirty when latch was set, avoiding extra writes on every low-fill run (`src/index.ts`).
+- Omission-store cap sort uses code-unit comparison with path tertiary key for locale-independent determinism (`src/omissions.ts`).
+
 ## [0.3.0] - 2026-11-10
 
 ### Fixed

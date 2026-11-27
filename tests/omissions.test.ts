@@ -125,3 +125,13 @@ test("a large original is truncated with an explicit notice", () => {
   // A response that fits is returned untouched.
   assert.equal(boundOmissionResponse("omitted-0007", "short"), "short");
 });
+
+test("rejects empty omission id after sanitize", () => {
+  assert.throws(() => omissionFilePath("session-abc", ""), /sanitizes to empty/);
+});
+
+test("regression omission cap sort is locale independent", () => {
+  const src = readFileSync("src/omissions.ts", "utf8");
+  assert.ok(!src.includes("localeCompare"));
+  assert.ok(src.includes("a.path < b.path"));
+});

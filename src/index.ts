@@ -67,11 +67,17 @@ function parseKeepTurns(text: string | undefined): number {
 }
 
 /** Post a user-visible message without prompting the model. */
+let warnedNotifyFailure = false;
 async function notify(ctx: Ctx, sessionID: string, text: string): Promise<void> {
   try {
     await ctx.session.synthetic({ sessionID, text });
-  } catch {
-    // Synthetic delivery is best-effort; never fail a command over it.
+  } catch (error) {
+    // Synthetic delivery is best-effort; never fail a command over it. A single
+    // rate-limited warning keeps a broken channel diagnosable instead of silent.
+    if (!warnedNotifyFailure) {
+      warnedNotifyFailure = true;
+      console.warn(`[smart-compact] synthetic delivery failed for ${sessionID}: ${(error as Error)?.message ?? error}`);
+    }
   }
 }
 
@@ -159,6 +165,9 @@ function measureVisibleCost(messages: Msg[], config: SmartCompactConfig): number
 /** One registry-failure warning per process, so a broken registry is not noise. */
 let warnedRegistryFailure = false;
 
+/** Diagnostic log for unusable models, rate-limited to once per process per model. */
+const loggedUnusableModels = new Set<string>();
+
 /** The model registry as a plain list, tolerating both known response shapes. */
 async function listModels(ctx: Ctx): Promise<ReadonlyArray<AwarenessModel>> {
   const payload = (await ctx.model.list()) as unknown;
@@ -242,19 +251,25 @@ async function runAwareness(
     const modelKey = `${modelRef.providerID}/${modelRef.id}`;
     const state = await loadState(ctx, sessionID);
     if (!limitTokens) {
-      if (
+      const stateChanged =
         state.awarenessModel !== modelKey ||
         state.awarenessWindow !== undefined ||
         state.awarenessWindowSource !== undefined ||
         state.awarenessWindowRegistry !== undefined ||
-        state.awarenessWindowCapped !== undefined
-      ) {
+        state.awarenessWindowCapped !== undefined;
+      if (stateChanged) {
         state.awarenessModel = modelKey;
         state.awarenessWindow = undefined;
         state.awarenessWindowSource = undefined;
         state.awarenessWindowRegistry = undefined;
         state.awarenessWindowCapped = undefined;
+        state.autoTrimLastRatio = undefined;
         await saveState(ctx, sessionID, state);
+      }
+      // Rate-limit the diagnostic to once per process per model so a restart
+      // that re-loads the same key does not re-log.
+      if (!loggedUnusableModels.has(modelKey)) {
+        loggedUnusableModels.add(modelKey);
         console.log(
           `[smart-compact] awareness disabled: unknown model ${modelKey} or missing context limit — ` +
             `no pressure ratio can be computed, so no advisory will fire. ` +
@@ -276,6 +291,7 @@ async function runAwareness(
       state.awarenessWindowSource = window.source;
       state.awarenessWindowRegistry = window.registryTokens;
       state.awarenessWindowCapped = window.capped;
+      state.autoTrimLastRatio = undefined;
       await saveState(ctx, sessionID, state);
     }
     const usedTokens = measureVisibleTokens(messages);
@@ -296,9 +312,11 @@ async function runAwareness(
     const autoTrimRatio = awareness.autoTrimRatio;
     const trimResetLine = autoTrimResetLine(autoTrimRatio, awareness.rearmStep);
     let stateChanged = false;
-    if (autoTrimRatio > 0 && ratio < trimResetLine && state.autoTrimLastRatio !== undefined) {
-      state.autoTrimLastRatio = undefined;
-      stateChanged = true;
+    if (autoTrimRatio > 0 && ratio < trimResetLine) {
+      if (state.autoTrimLastRatio !== undefined) {
+        state.autoTrimLastRatio = undefined;
+        stateChanged = true;
+      }
     }
     if (
       shouldAutoTrim({
@@ -545,8 +563,19 @@ export default Plugin.define({
         }
       }
       const fresh = await loadState(ctx, sessionID);
-      applySummaries(messages, fresh);
-      applyOmissions(messages, fresh, config);
+      const hookSnapshot = structuredClone(messages);
+      try {
+        applySummaries(messages, fresh);
+      } catch (error) {
+        messages.splice(0, messages.length, ...hookSnapshot);
+        console.warn(`[smart-compact] applySummaries failed for ${sessionID}: ${(error as Error)?.message ?? error}`);
+      }
+      try {
+        applyOmissions(messages, fresh, config);
+      } catch (error) {
+        messages.splice(0, messages.length, ...hookSnapshot);
+        console.warn(`[smart-compact] applyOmissions failed for ${sessionID}: ${(error as Error)?.message ?? error}`);
+      }
       // Awareness runs last so it measures exactly what the model receives.
       await runAwareness(ctx, sessionID, event, messages, config, window);
     });
